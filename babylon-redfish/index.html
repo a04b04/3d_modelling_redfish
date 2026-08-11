@@ -1,0 +1,43 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>Redfish 3D Datacentre</title>
+  </head>
+
+  <body>
+    <canvas id="renderCanvas"></canvas>
+
+    <div id="assetPanel" class="asset-panel hidden">
+      <button id="closePanel" aria-label="Close asset details">
+        ×
+      </button>
+
+      <p class="asset-type" id="assetType"></p>
+
+      <h2 id="assetName"></h2>
+
+      <p id="assetModel"></p>
+
+      <hr />
+
+      <div class="detail-row">
+        <span>Memory</span>
+        <strong id="assetMemory"></strong>
+      </div>
+
+      <div class="detail-row">
+        <span>Group</span>
+        <strong id="assetGroup"></strong>
+      </div>
+
+      <div class="detail-row">
+        <span>Tags</span>
+        <strong id="assetTags"></strong>
+      </div>
+    </div>
+
+    <script type="module" src="/src/main.js"></script>
+  </body>
+</html>
