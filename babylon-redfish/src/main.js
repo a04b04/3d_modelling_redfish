@@ -32,7 +32,7 @@ const API_BASE_URL =
   'http://10.151.0.48:3000/api/v2'
 
 //token. thing
-const API_TOKEN = 'eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJzdWIiOiIyIiwidHlwZSI6ImFjY2VzcyIsImlhdCI6MTc4NjQ2MzU1NSwiZXhwIjoxNzg2NDY0NDU1fQ.xtX3cQTUtC07wiOWwBaMTEpBTh456J_e4EqMTqg2Z3c'
+const API_TOKEN = 'eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJzdWIiOiIyIiwidHlwZSI6ImFjY2VzcyIsImlhdCI6MTc4NjUzOTQxMywiZXhwIjoxNzg2NTQwMzEzfQ.piB-cWX-GLQcXMqKsAiMfuKrJAgFEXjmRBvvnnQFApg'
 
 
 // ============================================================
@@ -326,25 +326,9 @@ function createAssetMesh(
   type,
   x,
   y,
-  z
+  z,
+  meshHeight = ONE_U
 ) {
-  let height = 0.28
-
-  if (type === 'Storage') {
-    height = 0.5
-  }
-
-  if (type === 'UPS') {
-    height = 0.65
-  }
-
-  if (type === 'PDU') {
-    height = 0.22
-  }
-
-  if (type === 'Generic') {
-    height = 0.35
-  }
 
 
   const mesh =
@@ -352,7 +336,7 @@ function createAssetMesh(
       `${type}-${asset.id}`,
       {
         width: 1.8,
-        height,
+        height: meshHeight,
         depth: 1
       },
       scene
@@ -535,15 +519,259 @@ function showRackDetails(rack) {
   )
 }
 
+const DEFAULT_RACK_UNITS = 42
+const ONE_U = 0.13
+
+function getAssetSize(wrapper){
+  const asset = wrapper.data
+  const type = wrapper.type
+
+  if (asset.size && asset.size > 0){
+    return asset.size
+  }
+
+  switch (type){
+    case 'Server':
+      return 1
+    case 'Storage':
+      return 2
+    case 'UPS':
+      return 2
+    case 'PDU':
+      return 1
+    default:
+      return 1
+  }
+}
+
+function calculateRackPlacements(
+  assets,
+  rackUnits = DEFAULT_RACK_UNITS
+) {
+  const occupied = new Array(rackUnits + 1).fill(false)
+
+  const placed = []
+  const unplaced = []
+
+  const normalAssets = []
+  const specialAssets = []
+
+  assets.forEach(assetWrapper => {
+    const asset = assetWrapper.data
+
+    if (
+      assetWrapper.type === 'PDU' &&
+      Number(asset.position) === 0
+    ) {
+      specialAssets.push({
+        ...assetWrapper,
+        placementType: 'side-pdu'
+      })
+
+      return
+    }
+
+    if (
+      assetWrapper.type === 'UPS' &&
+      Number(asset.position) === 0
+    ) {
+      specialAssets.push({
+        ...assetWrapper,
+        placementType: 'floor-ups'
+      })
+
+      return
+    }
+
+    normalAssets.push(assetWrapper)
+  })
+
+
+  // Explicit positions first
+
+  const positionedAssets = normalAssets.filter(
+    wrapper =>
+      Number(wrapper.data.position) > 0
+  )
+
+  const automaticAssets = normalAssets.filter(
+    wrapper =>
+      !wrapper.data.position ||
+      Number(wrapper.data.position) <= 0
+  )
+
+
+  positionedAssets.forEach(wrapper => {
+    const position =
+      Number(wrapper.data.position)
+
+    const size =
+      getAssetSize(wrapper)
+
+    const endPosition =
+      position + size - 1
+
+
+    if (
+      position < 1 ||
+      endPosition > rackUnits
+    ) {
+      unplaced.push({
+        wrapper,
+        reason:
+          `Requires U${position}-U${endPosition}, rack only has ${rackUnits}U`
+      })
+
+      return
+    }
+
+
+    let collision = false
+
+    for (
+      let slot = position;
+      slot <= endPosition;
+      slot++
+    ) {
+      if (occupied[slot]) {
+        collision = true
+        break
+      }
+    }
+
+
+    if (collision) {
+      unplaced.push({
+        wrapper,
+        reason:
+          `Rack units U${position}-U${endPosition} are already occupied`
+      })
+
+      return
+    }
+
+
+    for (
+      let slot = position;
+      slot <= endPosition;
+      slot++
+    ) {
+      occupied[slot] = true
+    }
+
+
+    placed.push({
+      wrapper,
+      position,
+      size
+    })
+  })
+
+
+  // Auto-place anything without a position
+
+  automaticAssets.forEach(wrapper => {
+    const size =
+      getAssetSize(wrapper)
+
+    let foundPosition = null
+
+
+    for (
+      let start = 1;
+      start <= rackUnits - size + 1;
+      start++
+    ) {
+      let available = true
+
+      for (
+        let slot = start;
+        slot < start + size;
+        slot++
+      ) {
+        if (occupied[slot]) {
+          available = false
+          break
+        }
+      }
+
+
+      if (available) {
+        foundPosition = start
+        break
+      }
+    }
+
+
+    if (foundPosition === null) {
+      unplaced.push({
+        wrapper,
+        reason:
+          `No ${size}U space available`
+      })
+
+      return
+    }
+
+
+    for (
+      let slot = foundPosition;
+      slot < foundPosition + size;
+      slot++
+    ) {
+      occupied[slot] = true
+    }
+
+
+    placed.push({
+      wrapper,
+      position: foundPosition,
+      size
+    })
+  })
+
+
+  return {
+    placed,
+    specialAssets,
+    unplaced
+  }
+}
+
+function rackPositionToY(position, size) {
+  const bottom =
+    0.2
+
+  const height =
+    size * ONE_U
+
+  const startY =
+    bottom +
+    (position - 1) * ONE_U
+
+  return startY + height / 2
+}
+
+
 function createRack(
   rackStorage,
   x,
   z,
   assets
 ) {
-  const name = rackStorage.name || `Rack ${rackStorage.id}`
+  const name =
+  rackStorage.name ||
+  `Rack ${rackStorage.id}`
 
-  const rackHeight = 4
+  const rackUnits =
+  Number(rackStorage.size) > 0
+    ? Number(rackStorage.size)
+    : DEFAULT_RACK_UNITS
+
+  const rackHeight =
+  rackUnits * ONE_U + 0.2
+
+
   const rackWidth = 2.2
   const rackDepth = 1.4
 
@@ -678,29 +906,48 @@ function createRack(
 
   pieces.forEach(trackMesh)
 
-  let currentY = 0.45
 
-  assets.forEach(asset => {
-    createAssetMesh(
-      asset.data,
-      asset.type,
-      x,
-      currentY,
-      z
-    )
+const placements =
+  calculateRackPlacements(
+    assets,
+    rackUnits
+  )
 
-    currentY += 0.42
-  })
+
+  placements.placed.forEach(
+    placement => {
+      const wrapper =
+        placement.wrapper
+
+      const meshHeight =
+        placement.size * ONE_U
+
+      const y =
+        rackPositionToY(
+          placement.position,
+          placement.size
+        )
+
+      createAssetMesh(
+        wrapper.data,
+        wrapper.type,
+        x,
+        y,
+        z,
+        meshHeight
+      )
+    }
+  )
+
 }
-
-
 // ============================================================
 // DEMO DATA
 // ============================================================
 
 function demoServer(
   id,
-  name
+  name,
+  position
 ) {
   return {
     type: 'Server',
@@ -708,11 +955,10 @@ function demoServer(
     data: {
       id,
       name,
+      size: 2,
+      position,
 
-      model:
-        'Dell PowerEdge R6525',
-
-      position: id,
+      model: 'Dell PowerEdge R6525',
 
       group: {
         id: 1,
@@ -728,7 +974,6 @@ function demoServer(
           id: 1,
           name: 'GPU'
         },
-
         {
           id: 2,
           name: 'Production'
@@ -741,7 +986,6 @@ function demoServer(
           name: 'Memory',
           value: '512 GB'
         },
-
         {
           id: 2,
           name: 'CPU Count',
@@ -784,15 +1028,14 @@ function loadDemoScene() {
     ([x, z], rackIndex) => {
       const assets = []
 
-      for (
-        let i = 0;
-        i < 8;
-        i++
-      ) {
+      for (let i = 0; i < 8; i++) {
+        const position = 1 + (i * 3)
+
         assets.push(
           demoServer(
             counter,
-            `Demo Server ${counter}`
+            `Demo Server ${counter}`,
+            position
           )
         )
 
@@ -800,7 +1043,14 @@ function loadDemoScene() {
       }
 
       createRack(
-        `Demo-Rack-${rackIndex + 1}`,
+        {
+          id: rackIndex + 1,
+          name: `Demo-Rack-${rackIndex + 1}`,
+          group: {
+            id: 1,
+            name: 'Demo Cluster'
+          }
+        },
         x,
         z,
         assets
@@ -994,12 +1244,14 @@ async function loadLiveGroup(group) {
 
     const servers =
       serverData.servers || []
+      console.log('SERVERS FROM API:', servers)
 
     const storages =
       storageData.storages || []
 
     const ups =
-      upsData.ups || []
+      upsData.upses || []
+      console.log(ups)
 
     const pdus =
       pduData.pdus || []
@@ -1208,7 +1460,11 @@ function buildLiveScene(assets, group) {
         : 4
 
     createRack(
-      'Unassigned',
+      {
+        id: 'unassigned',
+        name: 'Unassigned',
+        group
+      },
       0,
       z,
       unassignedAssets
@@ -1555,6 +1811,13 @@ function showAssetDetails(asset) {
     .textContent =
     asset.position ??
     'Not set'
+
+  document
+  .getElementById('assetSize')
+  .textContent =
+  asset.size
+    ? `${asset.size}U`
+    : 'Not set'
 
 
   document
