@@ -9,10 +9,28 @@
   <body>
     <canvas id="renderCanvas"></canvas>
 
+    <div id="modeStatus">DEMO MODE</div>
+
+    <div id="loadingMessage" class="hidden">
+      Connecting to Asset Rack API...
+    </div>
+
+    <div id="groupModal" class="modal hidden">
+      <div class="modal-content">
+        <button id="closeGroupModal">×</button>
+
+        <h2>Select a Group</h2>
+
+        <p>
+          Choose which group should be visualised.
+        </p>
+
+        <div id="groupChoices"></div>
+      </div>
+    </div>
+
     <div id="assetPanel" class="asset-panel hidden">
-      <button id="closePanel" aria-label="Close asset details">
-        ×
-      </button>
+      <button id="closePanel">×</button>
 
       <p class="asset-type" id="assetType"></p>
 
@@ -23,19 +41,30 @@
       <hr />
 
       <div class="detail-row">
-        <span>Memory</span>
-        <strong id="assetMemory"></strong>
+        <span>Group</span>
+        <strong id="assetGroup"></strong>
       </div>
 
       <div class="detail-row">
-        <span>Group</span>
-        <strong id="assetGroup"></strong>
+        <span>Storage</span>
+        <strong id="assetStorage"></strong>
+      </div>
+
+      <div class="detail-row">
+        <span>Position</span>
+        <strong id="assetPosition"></strong>
       </div>
 
       <div class="detail-row">
         <span>Tags</span>
         <strong id="assetTags"></strong>
       </div>
+
+      <hr />
+
+      <h3>Tracked Data</h3>
+
+      <div id="assetPaths"></div>
     </div>
 
     <script type="module" src="/src/main.js"></script>

@@ -1,0 +1,5 @@
+{
+  "dependencies": {
+    "@babylonjs/gui": "^9.20.0"
+  }
+}
