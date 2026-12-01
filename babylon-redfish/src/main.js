@@ -1028,13 +1028,13 @@ function loadDemoScene() {
     ([x, z], rackIndex) => {
       const assets = []
 
-      for (let i = 0; i < 8; i++) {
+      for (let i = 0; i < 14; i++) {
         const position = 1 + (i * 3)
 
         assets.push(
           demoServer(
             counter,
-            `Demo Server ${counter}`,
+            `node${String(counter).padStart(3, '0')}`,
             position
           )
         )
@@ -1045,10 +1045,10 @@ function loadDemoScene() {
       createRack(
         {
           id: rackIndex + 1,
-          name: `Demo-Rack-${rackIndex + 1}`,
+          name: `Rack-${rackIndex + 1}`,
           group: {
             id: 1,
-            name: 'Demo Cluster'
+            name: 'HPC Cluster'
           }
         },
         x,
